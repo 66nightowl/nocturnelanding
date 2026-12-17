@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>夜の着陸タイマー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:wght@400;500;600&family=Shippori+Mincho+B1:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy-0:#04081a;
+    --navy-1:#0a1434;
+    --navy-2:#12204e;
+    --gold:#c9a86a;
+    --gold-bright:#ecd9a8;
+    --gold-dim:rgba(201,168,106,.45);
+    --gold-faint:rgba(201,168,106,.22);
+    --ink:#ece4d0;
+    --ink-dim:rgba(236,228,208,.62);
+    --ink-faint:rgba(236,228,208,.38);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100svh;
+    color:var(--ink);
+    font-family:"Shippori Mincho B1","Hiragino Mincho ProN",serif;
+    background:
+      radial-gradient(120% 90% at 50% 0%, var(--navy-2) 0%, var(--navy-1) 46%, var(--navy-0) 100%);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    overflow-x:hidden;
+  }
+
+  /* ── stars & constellations ─────────────────────────── */
+  .sky{position:fixed;inset:0;pointer-events:none;z-index:0}
+  .sky svg{width:100%;height:100%;display:block}
+  .star{position:absolute;border-radius:50%;background:#f3e9cf;pointer-events:none}
+  @keyframes twinkle{0%,100%{opacity:.25}50%{opacity:.95}}
+  .star.tw{animation:twinkle 4.5s ease-in-out infinite}
+  @media (prefers-reduced-motion:reduce){.star.tw{animation:none}}
+
+  /* ── gold double frame with corner ornaments ────────── */
+  .frame{position:fixed;inset:12px;border:1px solid var(--gold-dim);pointer-events:none;z-index:3}
+  .frame::after{content:"";position:absolute;inset:5px;border:1px solid var(--gold-faint)}
+  .corner{position:fixed;width:54px;height:54px;z-index:4;pointer-events:none;color:var(--gold)}
+  .corner.tl{top:6px;left:6px}
+  .corner.tr{top:6px;right:6px;transform:scaleX(-1)}
+  .corner.bl{bottom:6px;left:6px;transform:scaleY(-1)}
+  .corner.br{bottom:6px;right:6px;transform:scale(-1,-1)}
+
+  main{
+    position:relative;z-index:2;
+    max-width:560px;margin:0 auto;
+    padding:34px 30px 40px;
+    display:flex;flex-direction:column;align-items:center;
+    text-align:center;
+  }
+
+  .plate-caption{
+    font-family:"Cinzel",serif;font-size:11px;letter-spacing:.42em;
+    color:var(--gold);text-indent:.42em;margin:2px 0 4px;
+  }
+  .rule{display:flex;align-items:center;gap:10px;width:190px;margin:8px 0 2px;color:var(--gold)}
+  .rule::before,.rule::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--gold-dim))}
+  .rule::after{background:linear-gradient(90deg,var(--gold-dim),transparent)}
+  .rule span{font-size:10px;line-height:1}
+
+  /* ── astrolabe dial ─────────────────────────────────── */
+  .dial-wrap{position:relative;width:min(80vw,348px);aspect-ratio:1;margin-top:10px}
+  .dial-wrap svg{width:100%;height:100%;display:block;overflow:visible}
+  .dial-center{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;padding:0 18%;
+  }
+  .phase-name{font-size:19px;letter-spacing:.34em;text-indent:.34em;color:var(--gold-bright);font-weight:600}
+  .phase-sub{font-size:11.5px;letter-spacing:.22em;text-indent:.22em;color:var(--ink-dim);margin-top:5px;min-height:16px}
+  .big-time{
+    font-family:"Cormorant Garamond","Shippori Mincho B1",serif;
+    font-size:clamp(52px,15vw,68px);font-weight:500;line-height:1.08;
+    font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--ink);
+    margin-top:6px;
+  }
+  .total-line{font-size:12.5px;color:var(--ink-dim);letter-spacing:.14em;margin-top:4px;font-variant-numeric:tabular-nums}
+  .total-line b{font-weight:500;color:var(--ink)}
+
+  /* ── stages ─────────────────────────────────────────── */
+  .stages{
+    display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;max-width:460px;
+    margin-top:22px;border-top:1px solid var(--gold-faint);border-bottom:1px solid var(--gold-faint);
+  }
+  .stage{padding:12px 4px 11px;position:relative;color:var(--ink-dim);transition:color .4s}
+  .stage + .stage{border-left:1px solid var(--gold-faint)}
+  .stage .num{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.3em;text-indent:.3em;color:var(--gold-dim);display:block}
+  .stage .name{display:block;font-size:15.5px;letter-spacing:.12em;margin-top:4px}
+  .stage .mins{display:block;font-size:11.5px;margin-top:3px;color:var(--ink-faint);letter-spacing:.08em}
+  .stage.current{color:var(--gold-bright)}
+  .stage.current .num{color:var(--gold)}
+  .stage.current::after{
+    content:"✦";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+    font-size:11px;color:var(--gold);background:transparent;line-height:1;
+  }
+  .stage.done{color:var(--ink-faint)}
+  .stage.done .name{text-decoration:line-through;text-decoration-color:var(--gold-dim);text-decoration-thickness:1px}
+
+  /* ── goal setting ───────────────────────────────────── */
+  .goal-row{
+    display:flex;align-items:center;justify-content:center;gap:14px;
+    margin-top:26px;flex-wrap:wrap;
+  }
+  .goal-row label{font-size:14px;letter-spacing:.24em;color:var(--ink-dim)}
+  .goal-row label .en{font-family:"Cinzel",serif;font-size:9.5px;letter-spacing:.3em;color:var(--gold-dim);display:block;margin-top:2px;text-align:left}
+  input[type="time"]{
+    appearance:none;-webkit-appearance:none;
+    background:rgba(10,20,52,.65);color:var(--gold-bright);
+    border:1px solid var(--gold-dim);border-radius:2px;
+    font-family:"Cormorant Garamond",serif;font-size:27px;font-weight:500;
+    font-variant-numeric:tabular-nums;letter-spacing:.06em;
+    padding:4px 14px 6px;min-height:48px;min-width:132px;text-align:center;cursor:pointer;
+  }
+  input[type="time"]:focus-visible{outline:1px solid var(--gold-bright);outline-offset:3px}
+  input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(.82) sepia(.5) saturate(2.4) hue-rotate(2deg);cursor:pointer}
+
+  .goal-info{margin-top:14px;font-size:13.5px;color:var(--ink-dim);letter-spacing:.1em;line-height:1.9;font-variant-numeric:tabular-nums}
+  .goal-info b{color:var(--ink);font-weight:500}
+  .start-now{margin-top:2px;font-size:12px;color:var(--ink-faint);letter-spacing:.08em;font-variant-numeric:tabular-nums;line-height:1.8}
+
+  /* ── controls ───────────────────────────────────────── */
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:24px;flex-wrap:wrap}
+  button{font-family:inherit;cursor:pointer;min-height:48px}
+  .btn-main{
+    background:transparent;color:var(--gold-bright);
+    border:1px solid var(--gold);border-radius:2px;position:relative;
+    font-size:16px;letter-spacing:.34em;text-indent:.34em;padding:12px 38px;
+    transition:background .3s,color .3s;
+  }
+  .btn-main::after{content:"";position:absolute;inset:3px;border:1px solid var(--gold-faint);pointer-events:none}
+  .btn-main:hover,.btn-main:active{background:rgba(201,168,106,.14)}
+  .btn-main:focus-visible{outline:1px solid var(--gold-bright);outline-offset:3px}
+  .btn-sub{
+    background:none;border:none;color:var(--ink-dim);
+    font-size:13px;letter-spacing:.2em;padding:12px 10px;min-width:44px;
+  }
+  .btn-sub:hover{color:var(--gold-bright)}
+  .btn-sub:focus-visible{outline:1px solid var(--gold-dim);outline-offset:2px}
+  .btn-sub[hidden]{display:none}
+
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  @media (max-width:460px){
+    main{padding:28px 24px 34px}
+    .stage .name{font-size:14px}
+    .controls{flex-wrap:nowrap;gap:2px;width:100%}
+    .btn-main{padding:12px 16px;font-size:15px;letter-spacing:.2em;text-indent:.2em;white-space:nowrap}
+    .btn-sub{padding:12px 6px;font-size:12px;letter-spacing:.08em;white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+
+<div class="sky" aria-hidden="true">
+  <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">
+    <g stroke="rgba(201,168,106,.20)" stroke-width="1" fill="none">
+      <polyline points="90,150 170,110 245,165 320,120 395,180"/>
+      <polyline points="700,90 775,150 845,115 920,175"/>
+      <polyline points="120,780 205,730 275,795 355,745"/>
+      <polyline points="660,830 740,775 820,840 905,790"/>
+      <polyline points="480,70 545,120 615,80"/>
+    </g>
+    <g fill="#e9dcb8">
+      <circle cx="90" cy="150" r="2.4"/><circle cx="170" cy="110" r="1.8"/>
+      <circle cx="245" cy="165" r="2.8"/><circle cx="320" cy="120" r="1.7"/>
+      <circle cx="395" cy="180" r="2.2"/>
+      <circle cx="700" cy="90" r="2"/><circle cx="775" cy="150" r="2.7"/>
+      <circle cx="845" cy="115" r="1.7"/><circle cx="920" cy="175" r="2.3"/>
+      <circle cx="120" cy="780" r="2.2"/><circle cx="205" cy="730" r="1.7"/>
+      <circle cx="275" cy="795" r="2.6"/><circle cx="355" cy="745" r="1.8"/>
+      <circle cx="660" cy="830" r="2.3"/><circle cx="740" cy="775" r="1.7"/>
+      <circle cx="820" cy="840" r="2.7"/><circle cx="905" cy="790" r="1.9"/>
+      <circle cx="480" cy="70" r="1.9"/><circle cx="545" cy="120" r="2.5"/>
+      <circle cx="615" cy="80" r="1.7"/>
+    </g>
+  </svg>
+</div>
+
+<div class="frame" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="corner-orn">
+      <path d="M4 50 V14 Q4 4 14 4 H50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M10 50 V20 Q10 10 20 10 H50" fill="none" stroke="currentColor" stroke-width=".7" opacity=".65"/>
+      <path d="M4 34 q10 -2 12 -12 q-10 2 -12 12 Z" fill="currentColor" opacity=".85"/>
+      <circle cx="4" cy="50" r="2.2" fill="currentColor"/>
+      <circle cx="50" cy="4" r="2.2" fill="currentColor"/>
+      <path d="M22 22 l2.2 4.6 4.6 2.2 -4.6 2.2 -2.2 4.6 -2.2 -4.6 -4.6 -2.2 4.6 -2.2 Z" fill="currentColor"/>
+    </g>
+  </defs>
+</svg>
+<svg class="corner tl" aria-hidden="true"><use href="#corner-orn"/></svg>
+<svg class="corner tr" aria-hidden="true"><use href="#corner-orn"/></svg>
+<svg class="corner bl" aria-hidden="true"><use href="#corner-orn"/></svg>
+<svg class="corner br" aria-hidden="true"><use href="#corner-orn"/></svg>
+
+<main>
+  <p class="plate-caption">NOCTURNE · LANDING</p>
+  <div class="rule" aria-hidden="true"><span>✦</span></div>
+
+  <div class="dial-wrap">
+    <svg viewBox="0 0 360 360" role="img" aria-label="着陸までの進み具合を示す星座盤">
+      <circle cx="180" cy="180" r="172" fill="none" stroke="rgba(201,168,106,.5)" stroke-width="1"/>
+      <circle cx="180" cy="180" r="164" fill="none" stroke="rgba(201,168,106,.22)" stroke-width="1"/>
+      <g id="ticks"></g>
+      <circle cx="180" cy="180" r="138" fill="rgba(6,12,36,.55)" stroke="rgba(201,168,106,.3)" stroke-width="1"/>
+      <!-- stage segments: bath 90 / skincare 30 / tea & diary 60 -->
+      <g fill="none" stroke-linecap="butt">
+        <circle id="seg0" cx="180" cy="180" r="151" stroke="rgba(201,168,106,.28)" stroke-width="5"/>
+        <circle id="seg1" cx="180" cy="180" r="151" stroke="rgba(201,168,106,.28)" stroke-width="5"/>
+        <circle id="seg2" cx="180" cy="180" r="151" stroke="rgba(201,168,106,.28)" stroke-width="5"/>
+        <circle id="progress" cx="180" cy="180" r="151" stroke="#ecd9a8" stroke-width="5"/>
+      </g>
+      <circle id="head-star" r="4" fill="#f6ead0"/>
+      <g fill="rgba(236,228,208,.5)" font-family="Cinzel, serif" font-size="10" letter-spacing="2">
+        <text x="180" y="34" text-anchor="middle">XII</text>
+        <text x="330" y="184" text-anchor="middle">III</text>
+        <text x="180" y="340" text-anchor="middle">VI</text>
+        <text x="30" y="184" text-anchor="middle">IX</text>
+      </g>
+    </svg>
+    <div class="dial-center">
+      <div class="phase-name" id="phaseName">お風呂</div>
+      <div class="phase-sub" id="phaseSub">これから始まります</div>
+      <div class="big-time" id="bigTime">1:30:00</div>
+      <div class="total-line" id="totalLine">全体で <b>3時間</b></div>
+    </div>
+  </div>
+
+  <div class="stages" id="stages">
+    <div class="stage" data-stage="0">
+      <span class="num">I</span><span class="name">お風呂</span><span class="mins">90分</span>
+    </div>
+    <div class="stage" data-stage="1">
+      <span class="num">II</span><span class="name">スキンケア</span><span class="mins">30分</span>
+    </div>
+    <div class="stage" data-stage="2">
+      <span class="num">III</span><span class="name">お茶と日記</span><span class="mins">60分</span>
+    </div>
+  </div>
+
+  <div class="goal-row">
+    <label for="goalTime">着陸時刻<span class="en">GOAL</span></label>
+    <input type="time" id="goalTime" value="02:00" step="60">
+  </div>
+  <p class="goal-info" id="goalInfo"></p>
+  <p class="start-now" id="startNow"></p>
+
+  <div class="controls">
+    <button class="btn-sub" id="resetBtn" hidden>はじめから</button>
+    <button class="btn-main" id="mainBtn">着陸をはじめる</button>
+    <button class="btn-sub" id="nextBtn" hidden>次へ進む</button>
+  </div>
+
+  <p class="sr-only" aria-live="polite" id="liveRegion"></p>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  var STAGES = [
+    { name: "お風呂",     sub: "湯に身をゆだねて",   mins: 90 },
+    { name: "スキンケア", sub: "肌をととのえて",     mins: 30 },
+    { name: "お茶と日記", sub: "一日の終わりを書いて", mins: 60 }
+  ];
+  var TOTAL_MS = STAGES.reduce(function(s,x){return s+x.mins;},0) * 60000; // 3h
+  var BOUNDS = []; // elapsed ms at end of each stage
+  (function(){ var acc=0; STAGES.forEach(function(s){ acc+=s.mins*60000; BOUNDS.push(acc); }); })();
+
+  var state = "idle"; // idle | running | paused | done
+  var remainingMs = TOTAL_MS;
+  var endAt = null;
+  var timerId = null;
+  var currentStage = 0;
+  var audioCtx = null;
+  var wakeLock = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var phaseName=$("phaseName"), phaseSub=$("phaseSub"), bigTime=$("bigTime"),
+      totalLine=$("totalLine"), goalInput=$("goalTime"), goalInfo=$("goalInfo"),
+      startNow=$("startNow"), mainBtn=$("mainBtn"), resetBtn=$("resetBtn"),
+      nextBtn=$("nextBtn"), live=$("liveRegion"),
+      progress=$("progress"), headStar=$("head-star");
+
+  /* ── scattered stars ── */
+  (function stars(){
+    var sky=document.querySelector(".sky");
+    for(var i=0;i<110;i++){
+      var s=document.createElement("span");
+      s.className="star"+(Math.random()<.35?" tw":"");
+      var size=(Math.random()*1.6+.7).toFixed(1);
+      s.style.width=size+"px"; s.style.height=size+"px";
+      s.style.left=(Math.random()*100)+"%";
+      s.style.top=(Math.random()*100)+"%";
+      s.style.opacity=(Math.random()*.55+.2).toFixed(2);
+      if(s.classList.contains("tw")) s.style.animationDelay=(Math.random()*4.5)+"s";
+      sky.appendChild(s);
+    }
+  })();
+
+  /* ── dial ticks & segments ── */
+  var CIRC = 2*Math.PI*151;
+  (function dial(){
+    var ticks=$("ticks"), ns="http://www.w3.org/2000/svg";
+    for(var i=0;i<60;i++){
+      var a=i/60*2*Math.PI, major=i%5===0;
+      var r1=major?156:159, r2=164;
+      var line=document.createElementNS(ns,"line");
+      line.setAttribute("x1",180+r1*Math.sin(a)); line.setAttribute("y1",180-r1*Math.cos(a));
+      line.setAttribute("x2",180+r2*Math.sin(a)); line.setAttribute("y2",180-r2*Math.cos(a));
+      line.setAttribute("stroke", major?"rgba(201,168,106,.75)":"rgba(201,168,106,.35)");
+      line.setAttribute("stroke-width", major?"1.4":".8");
+      ticks.appendChild(line);
+    }
+    // segment arcs with small gaps, starting at top, clockwise
+    var startFrac=0;
+    STAGES.forEach(function(s,i){
+      var frac=s.mins*60000/TOTAL_MS, gap=0.006;
+      var seg=$("seg"+i);
+      seg.setAttribute("stroke-dasharray", ((frac-gap)*CIRC)+" "+CIRC);
+      seg.setAttribute("stroke-dashoffset", -(startFrac+gap/2)*CIRC);
+      seg.setAttribute("transform","rotate(-90 180 180)");
+      startFrac+=frac;
+    });
+    progress.setAttribute("transform","rotate(-90 180 180)");
+    progress.setAttribute("stroke-dasharray","0 "+CIRC);
+  })();
+
+  /* ── formatting ── */
+  function pad(n){ return (n<10?"0":"")+n; }
+  function fmtClock(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
+  function fmtHMS(ms){
+    var s=Math.max(0,Math.ceil(ms/1000));
+    return Math.floor(s/3600)+":"+pad(Math.floor(s%3600/60))+":"+pad(s%60);
+  }
+  function fmtHM(ms){ // 2時間14分 / 45分
+    var m=Math.max(0,Math.round(ms/60000));
+    if(m>=60) return Math.floor(m/60)+"時間"+(m%60? (m%60)+"分":"");
+    return m+"分";
+  }
+
+  function goalDate(now){
+    var parts=(goalInput.value||"02:00").split(":");
+    var g=new Date(now);
+    g.setHours(+parts[0]||0, +parts[1]||0, 0, 0);
+    if(g.getTime()<=now.getTime()) g.setDate(g.getDate()+1);
+    return g;
+  }
+
+  function stageIndex(elapsedMs){
+    for(var i=0;i<BOUNDS.length;i++) if(elapsedMs<BOUNDS[i]) return i;
+    return STAGES.length-1;
+  }
+
+  /* ── render ── */
+  function render(){
+    var now=new Date();
+    var elapsed=TOTAL_MS-remainingMs;
+    var done = state==="done";
+    var idx = done ? STAGES.length-1 : stageIndex(elapsed);
+    currentStage=idx;
+    var stageEnd = BOUNDS[idx];
+    var stageRemaining = done ? 0 : stageEnd-elapsed;
+
+    if(done){
+      phaseName.textContent="着陸完了";
+      phaseSub.textContent="おやすみなさい";
+      bigTime.textContent="0:00:00";
+      totalLine.innerHTML="よい夢を";
+    }else{
+      phaseName.textContent=STAGES[idx].name;
+      phaseSub.textContent = state==="idle" ? "これから始まります"
+        : state==="paused" ? "ひと休み中"
+        : STAGES[idx].sub;
+      bigTime.textContent=fmtHMS(stageRemaining);
+      totalLine.innerHTML = state==="idle"
+        ? "全体で <b>3時間</b>"
+        : "全体の残り <b>"+fmtHMS(remainingMs)+"</b>";
+    }
+
+    // stage list highlight
+    document.querySelectorAll(".stage").forEach(function(el,i){
+      el.classList.toggle("current", !done && i===idx && state!=="idle" || (!done && i===0 && state==="idle"));
+      el.classList.toggle("done", done || elapsed>=BOUNDS[i]);
+    });
+
+    // progress arc + head star
+    var frac = done ? 1 : elapsed/TOTAL_MS;
+    progress.setAttribute("stroke-dasharray",(frac*CIRC)+" "+CIRC);
+    var ang=frac*2*Math.PI;
+    headStar.setAttribute("cx",180+151*Math.sin(ang));
+    headStar.setAttribute("cy",180-151*Math.cos(ang));
+    headStar.style.opacity = frac>0 ? "1" : "0";
+
+    // goal info
+    var goal=goalDate(now);
+    var startBy=new Date(goal.getTime()-TOTAL_MS);
+    goalInfo.innerHTML =
+      "ゴール <b>"+fmtClock(goal)+"</b> まで あと <b>"+fmtHM(goal-now)+"</b>"
+      + "　·　開始の目安 <b>"+fmtClock(startBy)+"</b>";
+
+    // faint projected end
+    var projected = state==="running" ? new Date(now.getTime()+remainingMs)
+                  : state==="paused"  ? new Date(now.getTime()+remainingMs)
+                  : new Date(now.getTime()+TOTAL_MS);
+    if(done){
+      startNow.textContent="";
+    }else if(state==="idle"){
+      var diffMin=Math.round((goal-projected)/60000);
+      var diffText = diffMin>=0
+        ? "ゴールより"+fmtHM(diffMin*60000)+"早く着陸します"
+        : "ゴールより"+fmtHM(-diffMin*60000)+"遅くなります";
+      startNow.textContent="今から始めると "+fmtClock(projected)+" に終わります（"+diffText+"）";
+    }else{
+      startNow.textContent="このまま進むと "+fmtClock(projected)+" に終わります";
+    }
+
+    mainBtn.textContent = state==="idle" ? "着陸をはじめる"
+      : state==="running" ? "ひと休み"
+      : state==="paused" ? "つづける"
+      : "もう一度";
+    resetBtn.hidden = state==="idle";
+    nextBtn.hidden = !(state==="running"||state==="paused") || idx>=STAGES.length-1;
+  }
+
+  /* ── gentle chime ── */
+  function chime(notes){
+    try{
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==="suspended") audioCtx.resume();
+      var t=audioCtx.currentTime;
+      notes.forEach(function(freq,i){
+        var osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+        osc.type="sine"; osc.frequency.value=freq;
+        gain.gain.setValueAtTime(0,t+i*.45);
+        gain.gain.linearRampToValueAtTime(.07,t+i*.45+.04);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+i*.45+1.6);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t+i*.45); osc.stop(t+i*.45+1.7);
+      });
+    }catch(e){/* silent */}
+    if(navigator.vibrate) navigator.vibrate(120);
+  }
+
+  /* ── wake lock ── */
+  function requestWake(){
+    if("wakeLock" in navigator){
+      navigator.wakeLock.request("screen").then(function(w){ wakeLock=w; }).catch(function(){});
+    }
+  }
+  function releaseWake(){ if(wakeLock){ wakeLock.release().catch(function(){}); wakeLock=null; } }
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState==="visible" && state==="running") requestWake();
+  });
+
+  /* ── timer core ── */
+  function tick(){
+    remainingMs=endAt-Date.now();
+    if(remainingMs<=0){ finish(); return; }
+    var idx=stageIndex(TOTAL_MS-remainingMs);
+    if(idx!==currentStage){
+      live.textContent=STAGES[idx].name+"の時間です";
+      chime([659.25,987.77]);
+    }
+    render();
+  }
+  function startLoop(){ stopLoop(); timerId=setInterval(tick,250); }
+  function stopLoop(){ if(timerId){ clearInterval(timerId); timerId=null; } }
+
+  function begin(){
+    state="running";
+    endAt=Date.now()+remainingMs;
+    requestWake();
+    // unlock audio within the tap
+    try{
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==="suspended") audioCtx.resume();
+    }catch(e){}
+    startLoop(); render();
+  }
+  function pause(){
+    remainingMs=Math.max(0,endAt-Date.now());
+    state="paused"; stopLoop(); releaseWake(); render();
+  }
+  function finish(){
+    remainingMs=0; state="done"; stopLoop(); releaseWake();
+    live.textContent="着陸完了です。おやすみなさい";
+    chime([523.25,659.25,783.99]);
+    render();
+  }
+  function reset(){
+    state="idle"; remainingMs=TOTAL_MS; endAt=null;
+    stopLoop(); releaseWake(); render();
+  }
+
+  mainBtn.addEventListener("click",function(){
+    if(state==="idle"||state==="paused") begin();
+    else if(state==="running") pause();
+    else if(state==="done"){ reset(); }
+  });
+  resetBtn.addEventListener("click",reset);
+  nextBtn.addEventListener("click",function(){
+    var elapsed=TOTAL_MS-remainingMs;
+    var idx=stageIndex(elapsed);
+    if(idx>=STAGES.length-1) return;
+    remainingMs=TOTAL_MS-BOUNDS[idx];
+    if(state==="running") endAt=Date.now()+remainingMs;
+    live.textContent=STAGES[idx+1].name+"の時間です";
+    render();
+  });
+  goalInput.addEventListener("change",render);
+  goalInput.addEventListener("input",render);
+
+  render();
+  // keep goal countdown / projected end fresh while idle or paused
+  setInterval(function(){ if(state!=="running") render(); },1000);
+})();
+</script>
+</body>
+</html>
